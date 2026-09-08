@@ -4,7 +4,7 @@
 
 <br/>
 
-## 한국 음절로 즐기는 생존형 리듬게임
+## 한글 음절로 즐기는 생존형 리듬게임
 
 [![지금 플레이하기](https://img.shields.io/badge/▶%20지금%20플레이하기-00BFFF?style=for-the-badge)](https://pickerpicker.suhsaechan.kr)
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/PickerPicker/PickerPicker)
@@ -15,7 +15,7 @@
 
 ## 🎮 PickerPicker란?
 
-한국 음절을 키보드로 입력하는 **생존형 리듬게임**이에요.
+한글 음절을 키보드로 입력하는 **생존형 리듬게임**이에요.
 
 리드미컬한 음악에 맞춰 15개 스테이지를 쉬지 않고 달려야 하고, 리듬을 놓칠수록 게이지가 뚝 떨어져요.  
 마지막 스테이지까지 살아남으면 **ALL CLEAR** — 과연 버틸 수 있을까요?
@@ -32,7 +32,7 @@
 
 ### 🎵 15스테이지 생존 도전
 
-한국 음절 단어들이 쏟아지는 15개 스테이지.  
+한글 음절 단어들이 쏟아지는 15개 스테이지.  
 스테이지가 올라갈수록 빨라지고 복잡해져요. 절대 멈추지 않아요.
 
 <img width="3003" height="1657" alt="image" src="https://github.com/user-attachments/assets/a8535b19-daf7-4c52-b3dc-aea581d7b395" />
@@ -118,6 +118,23 @@ main push
 
 > 🤖 **[SUH-DEVOPS-TEMPLATE](https://github.com/Cassiiopeia/SUH-DEVOPS-TEMPLATE)** 의 25개 AI Agent 스킬과 GitHub Actions 자동화 파이프라인을 활용해  
 > **단 10시간 만에** 기획부터 배포까지 완성한 프로젝트예요.
+
+---
+
+## 👥 팀 소개
+
+> **2026 INTERCON** 출품작
+
+<div align="center">
+
+| <img src="https://github.com/user-attachments/assets/4b9d30dc-5c04-4fb0-abd5-9ae814ec4af7" width="120" height="120" style="border-radius:50%;object-fit:cover"/> | <img src="https://github.com/user-attachments/assets/3d8ec1ab-295d-49e0-8b72-5140e5796fc1" width="120" height="120" style="border-radius:50%;object-fit:cover"/> | <img src="https://github.com/user-attachments/assets/8e3b116b-84ad-4f9a-a0a5-7049c5b1dbdc" width="120" height="120" style="border-radius:50%;object-fit:cover"/> | <img src="https://github.com/user-attachments/assets/c12043a5-c906-4533-a535-85e860094465" width="120" height="120" style="border-radius:50%;object-fit:cover"/> | <img src="https://github.com/user-attachments/assets/569023bc-3e0c-4782-8f2d-44da14525aea" width="120" height="120" style="border-radius:50%;object-fit:cover"/> |
+|:---:|:---:|:---:|:---:|:---:|
+| **이하경** | **배나현** | **이건희** | **황시선** | **서새찬** |
+| PM | DESIGN | FRONTEND | BACKEND | LEAD |
+
+
+
+</div>
 
 ---
 
