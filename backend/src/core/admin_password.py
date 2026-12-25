@@ -12,7 +12,11 @@ def admin_password_problem(password: str) -> str | None:
     """쓸 수 없는 이유. 써도 되면 None."""
     if len(password) < MIN_LENGTH:
         return f"{MIN_LENGTH}자 이상이어야 합니다"
-    if len(password.encode()) > MAX_BYTES:
+    try:
+        size = len(password.encode())
+    except UnicodeEncodeError:
+        return "저장할 수 없는 문자가 있습니다"
+    if size > MAX_BYTES:
         return f"{MAX_BYTES}바이트를 넘을 수 없습니다"
     return None
 

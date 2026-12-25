@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.admin_password import admin_password_problem
 from src.core.database import get_db
 from src.core.rate_limit import accept_admin_attempt, reserve_admin_attempt
 from src.dependencies.admin_auth import get_current_admin
@@ -55,7 +56,7 @@ async def admin_logout(
 # ===== admin user mgmt =====
 class AdminCreateRequest(BaseModel):
     username: str = Field(min_length=1, max_length=32)
-    password: str = Field(min_length=8, max_length=128)
+    password: str  # 규칙은 admin_password_problem이 정한다
 
 
 class AdminResponse(BaseModel):
@@ -72,6 +73,9 @@ async def create_admin_endpoint(
     current: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    problem = admin_password_problem(body.password)
+    if problem:
+        raise HTTPException(422, f"비밀번호는 {problem}")
     try:
         admin = await admin_auth_service.create_admin(db, body.username, body.password, current.id)
     except IntegrityError:
