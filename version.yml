@@ -48,7 +48,7 @@ metadata:
   integration_date: "2026-05-15"
   template:
     source: "SUH-DEVOPS-TEMPLATE"
-    version: "3.0.46"
+    version: "4.208.8"
     integrated_date: "2026-05-15"
     last_update_date: "2026-05-15"
     options:
