@@ -1,4 +1,5 @@
 import { SoundButton } from '../../components/common/SoundButton'
+import { useAudioContext } from '../../contexts/AudioContext'
 
 interface SettingsModalProps {
   bgmVolume: number
@@ -20,6 +21,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const offsetLabel = offset === 0 ? '0ms' : offset > 0 ? `+${offset}ms` : `${offset}ms`
+  const { sfxVolume, muted, setSfxVol, toggleMute } = useAudioContext()
 
   return (
     <div
@@ -33,6 +35,18 @@ export function SettingsModal({
             <SoundButton className="btn btn-ghost btn-sm btn-circle" onClick={onClose}>
               ✕
             </SoundButton>
+          </div>
+
+          {/* 전체 음소거 */}
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-sm">전체 음소거</span>
+            <input
+              type="checkbox"
+              aria-label="전체 음소거"
+              className="toggle toggle-primary"
+              checked={muted}
+              onChange={toggleMute}
+            />
           </div>
 
           {/* BGM 볼륨 */}
@@ -58,14 +72,36 @@ export function SettingsModal({
           </div>
 
           {/* 효과음 */}
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-sm">효과음</span>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-medium">효과음 볼륨</span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-primary">{sfxVolume}%</span>
+                <input
+                  type="checkbox"
+                  aria-label="효과음"
+                  className="toggle toggle-primary"
+                  checked={sfxOn}
+                  onChange={onToggleSfx}
+                />
+              </div>
+            </div>
             <input
-              type="checkbox"
-              className="toggle toggle-primary"
-              checked={sfxOn}
-              onChange={onToggleSfx}
+              type="range"
+              aria-label="효과음 볼륨"
+              min={0}
+              max={100}
+              step={5}
+              value={sfxVolume}
+              disabled={!sfxOn}
+              className="range range-primary range-sm"
+              onChange={(e) => setSfxVol(Number(e.target.value))}
             />
+            <div className="flex justify-between text-xs text-base-content/40 px-0.5">
+              <span>0</span>
+              <span>50</span>
+              <span>100</span>
+            </div>
           </div>
 
           {/* 판정 오프셋 */}

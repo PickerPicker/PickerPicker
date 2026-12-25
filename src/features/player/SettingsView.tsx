@@ -1,4 +1,5 @@
 import { SoundButton } from '../../components/common/SoundButton'
+import { useAudioContext } from '../../contexts/AudioContext'
 
 export function SettingsView({
   bgmVolume,
@@ -21,6 +22,7 @@ export function SettingsView({
   statsToggle?: { isPublic: boolean; onToggle: () => void }
 }) {
   const offsetLabel = offset === 0 ? '0ms' : offset > 0 ? `+${offset}ms` : `${offset}ms`
+  const { sfxVolume, muted, setSfxVol, toggleMute } = useAudioContext()
 
   return (
     <div className="flex flex-col gap-6 w-full">
@@ -30,6 +32,26 @@ export function SettingsView({
       >
         ─ SETTINGS ─
       </h2>
+
+      {/* 전체 음소거 */}
+      <div
+        className="flex items-center justify-between px-4 py-3 rounded-lg"
+        style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
+      >
+        <span
+          className="font-bold tracking-widest text-sm"
+          style={{ color: 'rgba(0,180,255,0.8)' }}
+        >
+          [MUTE ALL]
+        </span>
+        <input
+          type="checkbox"
+          aria-label="전체 음소거"
+          className="toggle toggle-primary"
+          checked={muted}
+          onChange={toggleMute}
+        />
+      </div>
 
       {/* BGM 볼륨 */}
       <div className="flex flex-col gap-2">
@@ -59,22 +81,41 @@ export function SettingsView({
       </div>
 
       {/* 효과음 */}
-      <div
-        className="flex items-center justify-between px-4 py-3 rounded-lg"
-        style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}
-      >
-        <span
-          className="font-bold tracking-widest text-sm"
-          style={{ color: 'rgba(0,180,255,0.8)' }}
-        >
-          [SFX]
-        </span>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-bold tracking-widest" style={{ color: 'rgba(0,180,255,0.8)' }}>
+            [SFX]
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-primary">{sfxVolume}%</span>
+            <input
+              type="checkbox"
+              aria-label="효과음"
+              className="toggle toggle-primary"
+              checked={sfxOn}
+              onChange={onToggleSfx}
+            />
+          </div>
+        </div>
         <input
-          type="checkbox"
-          className="toggle toggle-primary"
-          checked={sfxOn}
-          onChange={onToggleSfx}
+          type="range"
+          aria-label="효과음 볼륨"
+          min={0}
+          max={100}
+          step={5}
+          value={sfxVolume}
+          disabled={!sfxOn}
+          className="range range-primary range-sm"
+          onChange={(e) => setSfxVol(Number(e.target.value))}
         />
+        <div
+          className="flex justify-between text-xs px-0.5"
+          style={{ color: 'rgba(255,255,255,0.3)' }}
+        >
+          <span>0</span>
+          <span>50</span>
+          <span>100</span>
+        </div>
       </div>
 
       {/* 통계 공개 — 로그인 상태일 때만 표시 */}

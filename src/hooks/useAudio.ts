@@ -37,8 +37,13 @@ export function useAudio() {
   const [bgmVolume, setBgmVolume] = useState(() => loadNum('audio_bgm_vol', 60)) // 0~100
   const [sfxOn, setSfxOn] = useState(() => localStorage.getItem('audio_sfx') !== 'off')
 
+  const [sfxVolume, setSfxVolume] = useState(() => loadNum('audio_sfx_vol', 80)) // 0~100
+  const [muted, setMuted] = useState(() => localStorage.getItem('audio_mute') === 'on')
+
   const bgmVolumeRef = useRef(bgmVolume)
   const sfxOnRef = useRef(sfxOn)
+  const sfxVolumeRef = useRef(sfxVolume)
+  const mutedRef = useRef(muted)
   useEffect(() => {
     bgmVolumeRef.current = bgmVolume
   }, [bgmVolume])
@@ -88,6 +93,7 @@ export function useAudio() {
     const audio = new Audio(src)
     audio.loop = loop
     audio.volume = bgmVolumeRef.current / 100
+    audio.muted = mutedRef.current
     bgmRef.current = audio
     currentBgmSrc.current = src
 
@@ -125,7 +131,7 @@ export function useAudio() {
   // 디코딩된 AudioBuffer로 즉각 재생, 버퍼 미준비 시 new Audio() fallback
   const playSfx = useCallback(
     async (src: string) => {
-      if (!sfxOnRef.current) return
+      if (!sfxOnRef.current || mutedRef.current) return
 
       const ctx = await ensureAudioCtx()
       const buf = sfxBuffers.current.get(src)
@@ -135,14 +141,14 @@ export function useAudio() {
         const source = ctx.createBufferSource()
         source.buffer = buf
         const gain = ctx.createGain()
-        gain.gain.value = 0.8
+        gain.gain.value = sfxVolumeRef.current / 100
         source.connect(gain)
         gain.connect(ctx.destination)
         // MP3 프리갭(~26ms) 오프셋으로 건너뛰어 즉각 재생
         source.start(0, MP3_PREGAP_SEC)
       } else {
         const audio = new Audio(src)
-        audio.volume = 0.8
+        audio.volume = sfxVolumeRef.current / 100
         audio.play().catch(() => {})
       }
     },
@@ -184,6 +190,21 @@ export function useAudio() {
     })
   }, [])
 
+  const setSfxVol = useCallback((vol: number) => {
+    sfxVolumeRef.current = vol
+    setSfxVolume(vol)
+    localStorage.setItem('audio_sfx_vol', String(vol))
+  }, [])
+
+  // 전체 음소거 — 배경음은 멈추지 않고 소리만 끈다 (해제하면 이어서 들림)
+  const toggleMute = useCallback(() => {
+    const next = !mutedRef.current
+    mutedRef.current = next
+    setMuted(next)
+    localStorage.setItem('audio_mute', next ? 'on' : 'off')
+    if (bgmRef.current) bgmRef.current.muted = next
+  }, [])
+
   useEffect(() => {
     return () => {
       bgmRef.current?.pause()
@@ -205,8 +226,12 @@ export function useAudio() {
   return {
     bgmVolume,
     sfxOn,
+    sfxVolume,
+    muted,
     setBgmVol,
+    setSfxVol,
     toggleSfx,
+    toggleMute,
     ensureAudioCtx,
     playStartBgm: () => playBgm('/audio/bgm_start.mp3'),
     playRankingBgm: () => playBgm('/audio/랭킹.mp3'),
