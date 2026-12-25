@@ -53,6 +53,7 @@ export async function adminLogin(username: string, password: string): Promise<bo
     method: 'POST',
     body: JSON.stringify({ username, password }),
   })
+  if (r.status === 429) throw new Error('로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.')
   if (!r.ok) return false
   const data = await r.json()
   sessionStorage.setItem(SS_ADMIN_TOKEN_KEY, data.token)

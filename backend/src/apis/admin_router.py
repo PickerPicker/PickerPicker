@@ -1,12 +1,13 @@
 """src.apis.admin_router — admin 전용 API."""
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, HTTPException, Header, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.core.rate_limit import accept_admin_attempt, reserve_admin_attempt
 from src.dependencies.admin_auth import get_current_admin
 from src.models.admin import Admin
 from src.models.player import Player
@@ -32,10 +33,12 @@ class AdminLoginResponse(BaseModel):
 
 
 @router.post("/auth/login", response_model=AdminLoginResponse)
-async def admin_login(body: AdminLoginRequest, db: AsyncSession = Depends(get_db)):
+async def admin_login(body: AdminLoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    await reserve_admin_attempt(db, request, body.username)
     result = await admin_auth_service.login(db, body.username, body.password)
     if result is None:
         raise HTTPException(401, "invalid_credentials")
+    await accept_admin_attempt(db, request, body.username)
     token, exp = result
     return AdminLoginResponse(token=token, expires_at=exp)
 

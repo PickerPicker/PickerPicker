@@ -28,6 +28,10 @@ class Limit:
 
 PIN_BY_IP = Limit("pin-ip", 30)
 PIN_BY_NICKNAME = Limit("pin-nickname", 10)
+ADMIN_BY_IP = Limit("admin-ip", 30)
+ADMIN_BY_IP_AND_NAME = Limit("admin-ip-name", 10)
+# 이름만으로 세는 제한은 느슨하게: 다른 주소의 시도가 관리자를 바로 막지 않는다
+ADMIN_BY_NAME = Limit("admin-name", 100)
 
 
 def _trusted_networks(configured: str) -> list:
@@ -131,3 +135,21 @@ async def accept_pin_attempt(db: AsyncSession, request: Request, nickname: str) 
     """PIN이 맞았을 때 호출."""
     await clear_attempts(db, PIN_BY_NICKNAME, nickname)
     await refund_attempt(db, PIN_BY_IP, client_ip(request))
+
+
+def _admin_limits(request: Request, username: str) -> list[tuple[Limit, str]]:
+    address = client_ip(request)
+    return [(ADMIN_BY_IP, address), (ADMIN_BY_IP_AND_NAME, f"{address} {username}"), (ADMIN_BY_NAME, username)]
+
+
+async def reserve_admin_attempt(db: AsyncSession, request: Request, username: str) -> None:
+    """관리자 비밀번호 확인 전에 호출."""
+    await take_attempts(db, _admin_limits(request, username), "too_many_attempts")
+
+
+async def accept_admin_attempt(db: AsyncSession, request: Request, username: str) -> None:
+    """관리자 로그인에 성공했을 때 호출."""
+    by_address, by_address_and_name, by_name = _admin_limits(request, username)
+    await clear_attempts(db, *by_address_and_name)
+    await clear_attempts(db, *by_name)
+    await refund_attempt(db, *by_address)

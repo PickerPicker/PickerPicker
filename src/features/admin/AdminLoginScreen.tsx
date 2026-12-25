@@ -20,8 +20,9 @@ export function AdminLoginScreen({ onLoginSuccess, onCancel }: Props) {
       const ok = await adminLogin(username, password)
       if (ok) onLoginSuccess()
       else setError('아이디 또는 비밀번호가 잘못되었습니다.')
-    } catch {
-      setError('네트워크 오류')
+    } catch (err) {
+      // fetch 자체가 실패하면 TypeError
+      setError(err instanceof TypeError ? '네트워크 오류' : (err as Error).message)
     } finally {
       setLoading(false)
     }
