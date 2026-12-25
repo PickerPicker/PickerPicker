@@ -88,6 +88,9 @@ env:
   # 🌐 컨테이너 포트 설정
   CONTAINER_INTERNAL_PORT: "8000"  # FastAPI 내부 포트
 
+  # 🛡️ X-Forwarded-For를 믿을 프록시: 호스트의 리버스 프록시는 컨테이너에 docker 기본 bridge 게이트웨이로 보임
+  TRUSTED_PROXIES: "127.0.0.1,172.17.0.1"
+
   # ⏱️ 헬스체크 설정
   HEALTHCHECK_WAIT_SECONDS: "10"  # 컨테이너 초기화 대기 시간 (초)
   HEALTHCHECK_PATH: "/docs"  # HTTP 엔드포인트 경로 (비어있으면 로그 패턴만 사용)
@@ -284,6 +287,7 @@ jobs:
               -p ${{ env.DEPLOY_PORT }}:${{ env.CONTAINER_INTERNAL_PORT }} \
               --name $CONTAINER_NAME \
               -e TZ=Asia/Seoul \
+              -e TRUSTED_PROXIES=${{ env.TRUSTED_PROXIES }} \
               $VOLUME_OPTS \
               ${{ secrets.DOCKERHUB_USERNAME }}/${PROJECT_NAME}:${BRANCH}
 
