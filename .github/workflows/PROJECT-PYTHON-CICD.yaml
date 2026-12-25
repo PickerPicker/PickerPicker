@@ -288,6 +288,7 @@ jobs:
             echo $PW | sudo -S docker run -d \
               -p ${{ env.DEPLOY_PORT }}:${{ env.CONTAINER_INTERNAL_PORT }} \
               --name $CONTAINER_NAME \
+              --restart unless-stopped \
               -e TZ=Asia/Seoul \
               -e TRUSTED_PROXIES=${{ env.TRUSTED_PROXIES }} \
               $VOLUME_OPTS \
@@ -300,12 +301,14 @@ jobs:
 
             HEALTHCHECK_SUCCESS=false
             FAIL_REASON=""
+            STOP_CONTAINER=false
             STARTED_AT=$(date +%s)
             while true; do
-              # 멈췄거나 재시작 중인 컨테이너는 기다리지 않고 바로 실패
-              STATE=$(echo $PW | sudo -S docker inspect -f '{{.State.Status}}' $CONTAINER_NAME 2>/dev/null || true)
-              if [ "$STATE" != "running" ]; then
-                FAIL_REASON="컨테이너가 실행 중이 아닙니다 (상태: ${STATE:-없음})"
+              # 멈췄거나 재시작이 일어난 컨테이너는 기다리지 않고 바로 실패
+              INSPECT=$(echo $PW | sudo -S docker inspect -f '{{.State.Status}} {{.RestartCount}}' $CONTAINER_NAME 2>/dev/null || true)
+              if [ "$INSPECT" != "running 0" ]; then
+                FAIL_REASON="컨테이너가 정상 실행 중이 아닙니다 (상태와 재시작 횟수: ${INSPECT:-확인 불가})"
+                if [ -n "$INSPECT" ]; then STOP_CONTAINER=true; fi
                 break
               fi
 
@@ -328,15 +331,19 @@ jobs:
               echo "❌ 헬스체크 실패: $FAIL_REASON"
               echo "📋 컨테이너 로그 (최근 50줄):"
               echo $PW | sudo -S docker logs --tail 50 $CONTAINER_NAME || true
+              # 뜨지 못하는 컨테이너가 재시작을 반복하지 않게 멈춤 (#171)
+              if [ "$STOP_CONTAINER" = "true" ]; then
+                echo $PW | sudo -S docker update --restart no $CONTAINER_NAME || true
+                echo $PW | sudo -S docker stop $CONTAINER_NAME || true
+              fi
               exit 1
             fi
 
             # 최종 성공 메시지
             if [ "$HEALTHCHECK_SUCCESS" = "true" ]; then
               echo "✅ 헬스체크 완료: 컨테이너 $CONTAINER_NAME 이(가) 정상적으로 실행 중입니다"
-              # 재시작 정책 unless-stopped: 비정상 종료·NAS 재부팅 시 자동 복구 (#171)
-              # 헬스체크 통과 후에만 적용 (시작 실패 컨테이너의 재시작 루프 방지)
-              echo $PW | sudo -S docker update --restart unless-stopped $CONTAINER_NAME
+              echo "📂 컨테이너의 유지보수 명령:"
+              echo $PW | sudo -S docker exec $CONTAINER_NAME ls src/commands || echo "(목록을 확인하지 못했습니다)"
             fi
 
             # ============================================================
