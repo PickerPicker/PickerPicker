@@ -41,12 +41,15 @@ jobs:
 
       - name: 서버에 env 파일 업로드
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          FRONTEND_ENV_FILE: ${{ secrets.FRONTEND_ENV_FILE }}
+          BACKEND_ENV_FILE: ${{ secrets.BACKEND_ENV_FILE }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           password: ${{ secrets.SERVER_PASSWORD }}
           port: 2022
-          envs: TIMESTAMP,SHORT_COMMIT_HASH,BUILD_DATE
+          envs: TIMESTAMP,SHORT_COMMIT_HASH,BUILD_DATE,FRONTEND_ENV_FILE,BACKEND_ENV_FILE
           script: |
             set -e
 
@@ -60,22 +63,14 @@ jobs:
 
             # 프론트엔드 .env 업로드
             echo "프론트엔드 .env 업로드 중..."
-            cat << 'EOF' | sudo tee /volume1/projects/pickerpicker/github_secret/frontend/.env > /dev/null
-            ${{ secrets.FRONTEND_ENV_FILE }}
-            EOF
-            cat << 'EOF' | sudo tee /volume1/projects/pickerpicker/github_secret/frontend/$TIMESTAMP/.env > /dev/null
-            ${{ secrets.FRONTEND_ENV_FILE }}
-            EOF
+            printf '%s\n' "$FRONTEND_ENV_FILE" | sudo tee /volume1/projects/pickerpicker/github_secret/frontend/.env > /dev/null
+            printf '%s\n' "$FRONTEND_ENV_FILE" | sudo tee /volume1/projects/pickerpicker/github_secret/frontend/$TIMESTAMP/.env > /dev/null
             echo "프론트엔드 .env 업로드 완료"
 
             # 백엔드 backend.env 업로드
             echo "백엔드 backend.env 업로드 중..."
-            cat << 'EOF' | sudo tee /volume1/projects/pickerpicker/github_secret/backend/backend.env > /dev/null
-            ${{ secrets.BACKEND_ENV_FILE }}
-            EOF
-            cat << 'EOF' | sudo tee /volume1/projects/pickerpicker/github_secret/backend/$TIMESTAMP/backend.env > /dev/null
-            ${{ secrets.BACKEND_ENV_FILE }}
-            EOF
+            printf '%s\n' "$BACKEND_ENV_FILE" | sudo tee /volume1/projects/pickerpicker/github_secret/backend/backend.env > /dev/null
+            printf '%s\n' "$BACKEND_ENV_FILE" | sudo tee /volume1/projects/pickerpicker/github_secret/backend/$TIMESTAMP/backend.env > /dev/null
             echo "백엔드 backend.env 업로드 완료"
 
             # 메타데이터 JSON 생성

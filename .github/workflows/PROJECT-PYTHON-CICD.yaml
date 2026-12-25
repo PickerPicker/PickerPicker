@@ -131,10 +131,10 @@ jobs:
 
       # 3. .env 파일 생성
       - name: .env 파일 생성
+        env:
+          BACKEND_ENV_FILE: ${{ secrets.BACKEND_ENV_FILE }}
         run: |
-          cat > backend/.env << EOF
-          ${{ secrets.BACKEND_ENV_FILE }}
-          EOF
+          printf '%s\n' "$BACKEND_ENV_FILE" > backend/.env
           echo "✅ .env 파일이 생성되었습니다"
 
       # 4. Docker 빌드 환경 설정
@@ -265,7 +265,13 @@ jobs:
             # .env 파일 서버에 생성 (envs로 전달된 BACKEND_ENV_FILE 사용)
             ENV_DIR="/volume1/projects/pickerpicker/back"
             echo $PW | sudo -S mkdir -p "$ENV_DIR"
-            echo $PW | sudo -S bash -c "printf '%s' \"$BACKEND_ENV_FILE\" > $ENV_DIR/.env"
+            # 값은 셸이 다시 해석하지 않고 그대로 파일에 쓴다
+            ENV_TMP="$(mktemp)"
+            trap 'rm -f "$ENV_TMP"' EXIT
+            printf '%s' "$BACKEND_ENV_FILE" > "$ENV_TMP"
+            echo $PW | sudo -S touch "$ENV_DIR/.env"
+            echo $PW | sudo -S cp "$ENV_TMP" "$ENV_DIR/.env"
+            rm -f "$ENV_TMP"
             echo "✅ .env 파일 생성: $ENV_DIR/.env"
 
             # 볼륨 마운트 옵션 구성
