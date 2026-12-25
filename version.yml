@@ -36,11 +36,14 @@
 
 version: "0.0.148"
 version_code: 148 # app build number
-project_type: "react" # spring, flutter, react, react-native, react-native-expo, node, python, basic
+project_types: ["react"]   # array of types, first entry is primary, safe to edit by hand
 metadata:
   last_updated: "2026-12-25 08:09:08"
   last_updated_by: "Cassiiopeia"
   default_branch: "main"
+  development_branch: "main"
+  deploy_branch: "main"   # development_branch 의 구 이름 — 구버전 스킬용으로 같은 값 유지
+  release_branch: "deploy"   # branch that deploys; equal to default_branch = development branch flow
   integrated_from: "SUH-DEVOPS-TEMPLATE"
   integration_date: "2026-05-15"
   template:
@@ -49,4 +52,6 @@ metadata:
     integrated_date: "2026-05-15"
     last_update_date: "2026-05-15"
     options:
+      deploy_trigger_branch: "deploy"   # branch whose push runs the deploy workflows (missing = the default branch)
       synology: false
+      semver_auto: false
