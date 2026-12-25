@@ -9,6 +9,7 @@ import bcrypt
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.admin_password import hash_admin_password
 from src.core.timeutil import utcnow
 from src.models.admin import Admin
 from src.models.admin_session import AdminSession
@@ -56,10 +57,21 @@ async def verify_token(db: AsyncSession, token: str) -> Admin | None:
 
 async def create_admin(db: AsyncSession, username: str, password: str, created_by_id: int | None) -> Admin:
     """신규 admin 등록. username 중복 시 IntegrityError → 호출자가 409로 처리."""
-    password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    admin = Admin(username=username, password_hash=password_hash, created_by=created_by_id)
+    admin = Admin(username=username, password_hash=hash_admin_password(password), created_by=created_by_id)
     db.add(admin)
     await db.commit()
     await db.refresh(admin)
     logger.info(f"admin 생성: {username} by admin_id={created_by_id}")
     return admin
+
+
+async def change_password(db: AsyncSession, username: str, password: str) -> bool:
+    """비밀번호 교체 + 그 계정의 로그인 전부 해제 (한 트랜잭션). 없는 계정이면 False."""
+    admin = await db.scalar(select(Admin).where(Admin.username == username))
+    if admin is None:
+        return False
+    admin.password_hash = hash_admin_password(password)
+    await db.execute(delete(AdminSession).where(AdminSession.admin_id == admin.id))
+    await db.commit()
+    logger.info(f"admin 비밀번호 변경: {username}")
+    return True
