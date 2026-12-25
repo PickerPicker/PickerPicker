@@ -73,7 +73,7 @@ _BOT_COMMIT_RE = re.compile(r"버전 정보 관리: chore: 버전|README 버전 
 
 
 def collect_commits(range_expr, limit=60, fallback_count=30):
-    """Collect commit subjects in the range ([skip ci] excluded). Empty -> fall back to recent commits."""
+    """Collect commit subjects in the range (version bot commits excluded). Empty -> fall back to recent commits."""
     def _log(args):
         try:
             out = subprocess.run(
@@ -82,7 +82,7 @@ def collect_commits(range_expr, limit=60, fallback_count=30):
             )
             if out.returncode != 0:
                 return []
-            return [s for s in out.stdout.splitlines() if s.strip() and "[skip ci]" not in s
+            return [s for s in out.stdout.splitlines() if s.strip() and "[skip ci]" not in s and "[flow-back]" not in s
                     and not _BOT_COMMIT_RE.search(s) and not s.strip().startswith("Merge ")]  # same criteria as the bump decision
         except OSError:
             return []
