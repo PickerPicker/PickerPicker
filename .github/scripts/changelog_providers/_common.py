@@ -68,6 +68,10 @@ def release_commit_range():
     return f"origin/{base}..HEAD"
 
 
+# This repository's bot commits carry no skip marker, so they are filtered by message
+_BOT_COMMIT_RE = re.compile(r"버전 정보 관리: chore: 버전|README 버전 정보 업데이트|workflow util module version sync")
+
+
 def collect_commits(range_expr, limit=60, fallback_count=30):
     """Collect commit subjects in the range ([skip ci] excluded). Empty -> fall back to recent commits."""
     def _log(args):
@@ -79,7 +83,7 @@ def collect_commits(range_expr, limit=60, fallback_count=30):
             if out.returncode != 0:
                 return []
             return [s for s in out.stdout.splitlines() if s.strip() and "[skip ci]" not in s
-                    and not s.strip().startswith("Merge ")]  # same criteria as the bump decision
+                    and not _BOT_COMMIT_RE.search(s) and not s.strip().startswith("Merge ")]  # same criteria as the bump decision
         except OSError:
             return []
 
