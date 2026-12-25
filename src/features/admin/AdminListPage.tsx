@@ -25,8 +25,13 @@ export function AdminListPage() {
 
   const handleCreate = async () => {
     setError('')
-    if (newPassword.length < 8) {
-      setError('비밀번호 8자 이상')
+    // 서버의 admin_password_problem과 같은 규칙
+    if ([...newPassword].length < 12) {
+      setError('비밀번호는 12자 이상이어야 합니다')
+      return
+    }
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      setError('비밀번호는 72바이트를 넘을 수 없습니다')
       return
     }
     setCreating(true)
@@ -77,7 +82,7 @@ export function AdminListPage() {
           <input
             type="password"
             className="input input-bordered input-sm"
-            placeholder="password (8자+)"
+            placeholder="password (12자+)"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
           />
