@@ -2,7 +2,7 @@
 플레이어 REST API
 """
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.rate_limit import (
@@ -12,6 +12,7 @@ from src.core.rate_limit import (
 )
 from src.core.security import require_player, assert_self
 from src.services import player_service
+from src.services.word_pick_service import TOTAL_STAGES
 
 router = APIRouter(prefix="/players", tags=["players"])
 
@@ -67,13 +68,21 @@ class StatsVisibilityRequest(BaseModel):
     is_public: bool
 
 
-# 비정상/치팅 값 차단을 위한 상한. 향후 스테이지/스코어링 확장 여유 포함.
-# score:       현재 스테이지 최대 ~수만점. 50+ 스테이지 + 배율 보너스 감안 10M
-# stage:       현재 1~15. 100까지 여유 (메이저 확장 대비)
-# combo:       곡당 최대 노트 ~300. 4자리 상한
-MAX_SCORE = 10_000_000
-MAX_STAGE = 100
-MAX_COMBO = 9_999
+# 게임 규칙에서 나오는 상한. 정상 플레이로는 넘을 수 없는 값만 거절한다.
+MAX_NOTES_PER_STAGE = 200  # WordCreateRequest.input_length 상한
+NOTE_SCORE = 100  # PERFECT
+COMBO_NOTE_SCORE = 200  # PERFECT 5콤보부터
+COMBO_BONUS_FROM = 5
+SCORE_UNIT = 50  # GOOD 점수. 모든 점수는 이 값의 배수
+MAX_STAGE = TOTAL_STAGES
+MAX_COMBO = MAX_STAGE * MAX_NOTES_PER_STAGE
+MAX_SCORE = MAX_COMBO * COMBO_NOTE_SCORE
+
+
+def min_score_for_combo(combo: int) -> int:
+    """연속 PERFECT combo번으로 이미 얻은 점수"""
+    plain = min(combo, COMBO_BONUS_FROM - 1)
+    return plain * NOTE_SCORE + (combo - plain) * COMBO_NOTE_SCORE
 
 
 class StageResultItem(BaseModel):
@@ -95,6 +104,19 @@ class SaveResultRequest(BaseModel):
     stage_scores: dict[str, int] | None = None
     # 단어/stage별 raw 결과. 누락 시 빈 리스트 (기존 호출 호환).
     stage_results: list[StageResultItem] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_game_rules(self):
+        notes = self.stage * MAX_NOTES_PER_STAGE
+        if self.score % SCORE_UNIT:
+            raise ValueError(f"score must be a multiple of {SCORE_UNIT}")
+        if self.combo > notes:
+            raise ValueError("combo is more than the notes up to this stage")
+        if self.score > notes * COMBO_NOTE_SCORE:
+            raise ValueError("score is more than the notes up to this stage can give")
+        if self.score < min_score_for_combo(self.combo):
+            raise ValueError("score is less than this combo alone gives")
+        return self
 
 
 # ── 엔드포인트 ───────────────────────────────────────────────────
