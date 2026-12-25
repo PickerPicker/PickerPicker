@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir uv
 COPY pyproject.toml ./
 
 # 의존성 설치 — pyproject.toml을 단일 진실 소스로 사용한다.
+# 이미지의 시스템 Python에 설치하므로 기동 스크립트는 `uv run` 없이 명령을 직접 실행한다.
 # (기존: 패키지명 하드코딩 → pyproject에 bcrypt 추가돼도 누락되던 문제 해결)
 RUN uv pip install --system --no-cache -r pyproject.toml
 

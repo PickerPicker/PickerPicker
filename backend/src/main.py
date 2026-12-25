@@ -7,6 +7,8 @@ import logging
 from contextlib import asynccontextmanager
 import sqlalchemy as sa
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from src.core.logging import setup_logging
@@ -92,6 +94,13 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_without_input(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """422 응답에 보낸 값(비밀번호, PIN 등)을 되돌려 주지 않는다."""
+    errors = [{key: value for key, value in error.items() if key != "input"} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
 # CORS 전체 허용 (allow_credentials=True와 allow_origins=["*"] 동시 사용 불가)
 app.add_middleware(

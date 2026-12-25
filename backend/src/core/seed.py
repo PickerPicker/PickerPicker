@@ -6,10 +6,10 @@ import json
 import logging
 from pathlib import Path
 
-import bcrypt
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.admin_password import admin_password_problem, hash_admin_password
 from src.core.config import settings
 from src.models.word import Word
 from src.models.admin import Admin
@@ -73,10 +73,15 @@ async def seed_admin(db: AsyncSession) -> None:
         logger.info(f"admin 시드 스킵 — {count}개 존재")
         return
 
-    password_hash = bcrypt.hashpw(
-        settings.INITIAL_ADMIN_PASSWORD.encode(), bcrypt.gensalt()
-    ).decode()
-    admin = Admin(username=settings.INITIAL_ADMIN_USERNAME, password_hash=password_hash)
+    reason = admin_password_problem(settings.INITIAL_ADMIN_PASSWORD)
+    if reason:
+        logger.error(f"admin 시드 중단 — INITIAL_ADMIN_PASSWORD: {reason}")
+        return
+
+    admin = Admin(
+        username=settings.INITIAL_ADMIN_USERNAME,
+        password_hash=hash_admin_password(settings.INITIAL_ADMIN_PASSWORD),
+    )
     db.add(admin)
     await db.commit()
     logger.info(f"admin 시드 완료 — username={settings.INITIAL_ADMIN_USERNAME}")

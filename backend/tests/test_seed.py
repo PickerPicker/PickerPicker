@@ -39,10 +39,19 @@ async def test_seed_admin_skipped_without_env(db_session, monkeypatch):
 async def test_seed_admin_inserts_when_env_present(db_session, monkeypatch):
     from src.core import seed as seed_module
     monkeypatch.setattr(seed_module.settings, "INITIAL_ADMIN_USERNAME", "root")
-    monkeypatch.setattr(seed_module.settings, "INITIAL_ADMIN_PASSWORD", "secret123")
+    monkeypatch.setattr(seed_module.settings, "INITIAL_ADMIN_PASSWORD", "secret123-long")
     await seed_admin(db_session)
 
     admin = await db_session.scalar(select(Admin).where(Admin.username == "root"))
     assert admin is not None
     import bcrypt as bcrypt_lib
-    assert bcrypt_lib.checkpw(b"secret123", admin.password_hash.encode())
+    assert bcrypt_lib.checkpw(b"secret123-long", admin.password_hash.encode())
+
+
+@pytest.mark.asyncio
+async def test_seed_admin_refuses_short_password(db_session, monkeypatch):
+    from src.core import seed as seed_module
+    monkeypatch.setattr(seed_module.settings, "INITIAL_ADMIN_USERNAME", "root")
+    monkeypatch.setattr(seed_module.settings, "INITIAL_ADMIN_PASSWORD", "short")
+    await seed_admin(db_session)
+    assert await db_session.scalar(select(func.count()).select_from(Admin)) == 0

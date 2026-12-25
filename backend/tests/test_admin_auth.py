@@ -89,3 +89,19 @@ async def test_logout_removes_token(db_session):
     await admin_auth_service.logout(db_session, "t1")
     result = await admin_auth_service.verify_token(db_session, "t1")
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_change_password_signs_out_only_that_admin(db_session):
+    for name in ("root", "other"):
+        await admin_auth_service.create_admin(db_session, name, "old-password", None)
+    root_token, _ = await admin_auth_service.login(db_session, "root", "old-password")
+    other_token, _ = await admin_auth_service.login(db_session, "other", "old-password")
+
+    assert await admin_auth_service.change_password(db_session, "root", "new-password")
+
+    assert await admin_auth_service.login(db_session, "root", "old-password") is None
+    assert await admin_auth_service.login(db_session, "root", "new-password") is not None
+    assert await admin_auth_service.verify_token(db_session, root_token) is None
+    assert await admin_auth_service.verify_token(db_session, other_token) is not None
+    assert not await admin_auth_service.change_password(db_session, "nobody", "new-password")
