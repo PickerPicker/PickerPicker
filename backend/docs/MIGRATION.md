@@ -7,13 +7,13 @@ PickerPicker 백엔드는 Alembic으로 DB 스키마를 관리한다.
 기존 테이블이 이미 존재하므로 baseline은 실행하지 않고 stamp만 처리:
 
 ```bash
-docker exec pickerpicker-back uv run alembic stamp 0001_baseline
+docker exec pickerpicker-back alembic stamp 0001_baseline
 ```
 
 그 후 다음 revision부터 적용:
 
 ```bash
-docker exec pickerpicker-back uv run alembic upgrade head
+docker exec pickerpicker-back alembic upgrade head
 ```
 
 ## 신규 revision 만들기
@@ -28,13 +28,13 @@ uv run alembic revision --autogenerate -m "변경 요약"
 ## 현재 revision 확인
 
 ```bash
-docker exec pickerpicker-back uv run alembic current
+docker exec pickerpicker-back alembic current
 ```
 
 ## 다운그레이드
 
 ```bash
-docker exec pickerpicker-back uv run alembic downgrade -1
+docker exec pickerpicker-back alembic downgrade -1
 ```
 
 ## 자동 적용
