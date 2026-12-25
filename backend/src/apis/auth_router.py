@@ -8,9 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.security import bearer_token
 from src.core.rate_limit import (
-    enforce_pin_rate_limit,
-    record_pin_failure,
-    reset_pin_attempts,
+    accept_pin_attempt,
+    reserve_pin_attempt,
 )
 from src.services import auth_service
 
@@ -30,14 +29,13 @@ class LoginResponse(BaseModel):
 @router.post("/login", response_model=LoginResponse)
 async def login(body: LoginRequest, request: Request, db: AsyncSession = Depends(get_db)):
     """PIN 검증 후 세션 토큰 발급. 실패 시 401, 시도 과다 시 429."""
-    enforce_pin_rate_limit(request, body.nickname)
+    await reserve_pin_attempt(db, request, body.nickname)
 
     result = await auth_service.login(db, body.nickname, body.pin)
     if result is None:
-        record_pin_failure(request, body.nickname)
         raise HTTPException(status_code=401, detail="닉네임 또는 PIN이 올바르지 않습니다")
 
-    reset_pin_attempts(request, body.nickname)
+    await accept_pin_attempt(db, request, body.nickname)
     token, expires_at = result
     return LoginResponse(token=token, expires_at=expires_at)
 

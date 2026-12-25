@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "dev"  # dev | prod
     SECRET_KEY: str = ""  # HMAC-SHA256 서명 검증용 시크릿 키 (비어있으면 검증 비활성화)
 
+    # X-Forwarded-For를 믿을 프록시 주소(IP 또는 CIDR, 쉼표로 구분)
+    TRUSTED_PROXIES: str = "127.0.0.1,::1"
+
     # Admin 자동 시드 (선택) — 두 값 모두 비어있지 않을 때만 첫 기동 시 admin 생성
     INITIAL_ADMIN_USERNAME: str = ""
     INITIAL_ADMIN_PASSWORD: str = ""

@@ -1,93 +1,155 @@
 """src.core.rate_limit
-인메모리 슬라이딩 윈도우 rate limiter.
+로그인 시도 제한.
 
-PIN이 4자리 숫자(경우의 수 1만)라 시도 제한이 없으면 전수조사로 뚫린다.
-백엔드가 단일 프로세스로 뜨므로 외부 저장소 없이 프로세스 메모리로 충분하다.
-(다중 워커로 확장하면 Redis 등 공유 저장소로 옮겨야 한다.)
+시도를 확인 전에 먼저 DB에 센다. 세는 일과 읽는 일이 한 문장이라
+요청이 동시에 와도 제한이 그대로 지켜진다. 잠금은 창(window)이 지나면 풀린다.
 """
-import time
-from collections import defaultdict, deque
+import hashlib
+import ipaddress
+from dataclasses import dataclass
+from datetime import timedelta
+
+from fastapi import HTTPException, Request
+from sqlalchemy import case, delete, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.timeutil import utcnow
+from src.models.auth_attempt import AuthAttempt
 
 
-class SlidingWindowLimiter:
-    """키별로 최근 window_seconds 안의 시도 횟수를 세어 max_attempts를 넘으면 차단."""
-
-    def __init__(self, max_attempts: int, window_seconds: int):
-        self.max_attempts = max_attempts
-        self.window_seconds = window_seconds
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
-
-    def _prune(self, key: str, now: float) -> deque[float]:
-        hits = self._hits[key]
-        cutoff = now - self.window_seconds
-        while hits and hits[0] < cutoff:
-            hits.popleft()
-        return hits
-
-    def is_allowed(self, key: str) -> bool:
-        """차단 여부만 확인 (시도 기록은 하지 않음)."""
-        return len(self._prune(key, time.time())) < self.max_attempts
-
-    def record_failure(self, key: str) -> None:
-        """실패한 시도를 기록. 성공은 기록하지 않아 정상 사용자는 영향받지 않는다."""
-        now = time.time()
-        self._prune(key, now).append(now)
-
-    def reset(self, key: str) -> None:
-        """인증 성공 시 해당 키의 실패 이력을 지운다."""
-        self._hits.pop(key, None)
-
-    def retry_after(self, key: str) -> int:
-        """차단 해제까지 남은 초. 차단 상태가 아니면 0."""
-        now = time.time()
-        hits = self._prune(key, now)
-        if len(hits) < self.max_attempts:
-            return 0
-        return max(1, int(self.window_seconds - (now - hits[0])) + 1)
-
-    def clear(self) -> None:
-        """전체 초기화 (테스트용)."""
-        self._hits.clear()
+@dataclass(frozen=True)
+class Limit:
+    name: str
+    max_attempts: int
+    window_seconds: int = 300
 
 
-# PIN 인증용 — 닉네임 기준 5분에 10회, IP 기준 5분에 30회
-# 닉네임 기준이 주 방어선이고, IP 기준은 여러 닉네임을 훑는 시도를 잡는다.
-pin_attempts_by_nickname = SlidingWindowLimiter(max_attempts=10, window_seconds=300)
-pin_attempts_by_ip = SlidingWindowLimiter(max_attempts=30, window_seconds=300)
+PIN_BY_IP = Limit("pin-ip", 30)
+PIN_BY_NICKNAME = Limit("pin-nickname", 10)
+ADMIN_BY_IP = Limit("admin-ip", 30)
+ADMIN_BY_IP_AND_NAME = Limit("admin-ip-name", 10)
+# 이름만으로 세는 제한은 느슨하게: 다른 주소의 시도가 관리자를 바로 막지 않는다
+ADMIN_BY_NAME = Limit("admin-name", 100)
 
 
-def client_ip(request) -> str:
-    """클라이언트 IP 추출. 리버스 프록시 뒤면 X-Forwarded-For의 첫 항목을 쓴다.
+def _trusted_networks(configured: str) -> list:
+    return [ipaddress.ip_network(item.strip()) for item in configured.split(",") if item.strip()]
 
-    이 헤더는 위조 가능하므로 IP 제한은 보조 수단이고, 닉네임 기준 제한이 주 방어선이다.
+
+TRUSTED_NETWORKS = _trusted_networks(settings.TRUSTED_PROXIES)
+
+
+def _address(text: str):
+    try:
+        address = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    return getattr(address, "ipv4_mapped", None) or address
+
+
+def _is_trusted(address) -> bool:
+    return any(address in network for network in TRUSTED_NETWORKS)
+
+
+def client_ip(request: Request) -> str:
+    """접속한 주소. 신뢰하는 프록시를 거친 연결만 X-Forwarded-For를 읽는다.
+
+    헤더는 오른쪽(프록시가 붙인 값)부터 읽어 신뢰 목록에 없는 첫 주소를 쓴다.
     """
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    address = _address(peer)
+    if address is None or not _is_trusted(address):
+        return peer
+    for item in reversed(request.headers.get("x-forwarded-for", "").split(",")):
+        forwarded = _address(item)
+        if forwarded is None:
+            break
+        if not _is_trusted(forwarded):
+            return str(forwarded)
+    return peer
 
 
-def enforce_pin_rate_limit(request, nickname: str) -> None:
-    """PIN 인증 시도 전 호출. 차단 상태면 429."""
-    from fastapi import HTTPException  # 순환 import 방지를 위해 지연 import
-
-    ip = client_ip(request)
-    for limiter, key in ((pin_attempts_by_nickname, nickname), (pin_attempts_by_ip, ip)):
-        if not limiter.is_allowed(key):
-            raise HTTPException(
-                status_code=429,
-                detail="PIN 입력 시도가 너무 많습니다. 잠시 후 다시 시도해주세요",
-                headers={"Retry-After": str(limiter.retry_after(key))},
-            )
+def _key(limit: Limit, value: str) -> str:
+    return f"{limit.name}:{hashlib.sha256(value.encode()).hexdigest()}"
 
 
-def record_pin_failure(request, nickname: str) -> None:
-    """PIN 인증 실패 시 호출."""
-    pin_attempts_by_nickname.record_failure(nickname)
-    pin_attempts_by_ip.record_failure(client_ip(request))
+async def take_attempt(db: AsyncSession, limit: Limit, value: str) -> int:
+    """시도 1회를 센다. 허용이면 0, 넘었으면 다시 시도할 수 있을 때까지의 초."""
+    now = utcnow()
+    window = timedelta(seconds=limit.window_seconds)
+    is_expired = AuthAttempt.window_start <= now - window
+    statement = (
+        insert(AuthAttempt)
+        .values(key=_key(limit, value), attempts=1, window_start=now)
+        .on_conflict_do_update(
+            index_elements=[AuthAttempt.key],
+            set_={
+                "attempts": case((is_expired, 1), else_=AuthAttempt.attempts + 1),
+                "window_start": case((is_expired, now), else_=AuthAttempt.window_start),
+            },
+        )
+        .returning(AuthAttempt.attempts, AuthAttempt.window_start)
+    )
+    attempts, window_start = (await db.execute(statement)).one()
+    await db.commit()
+    if attempts <= limit.max_attempts:
+        return 0
+    return max(1, int((window_start + window - now).total_seconds()) + 1)
 
 
-def reset_pin_attempts(request, nickname: str) -> None:
-    """PIN 인증 성공 시 호출 — 정상 사용자의 실패 이력을 지운다."""
-    pin_attempts_by_nickname.reset(nickname)
-    pin_attempts_by_ip.reset(client_ip(request))
+async def refund_attempt(db: AsyncSession, limit: Limit, value: str) -> None:
+    """성공한 시도는 세지 않는다."""
+    await db.execute(
+        update(AuthAttempt)
+        .where(AuthAttempt.key == _key(limit, value), AuthAttempt.attempts > 0)
+        .values(attempts=AuthAttempt.attempts - 1)
+    )
+    await db.commit()
+
+
+async def clear_attempts(db: AsyncSession, limit: Limit, value: str) -> None:
+    await db.execute(delete(AuthAttempt).where(AuthAttempt.key == _key(limit, value)))
+    await db.commit()
+
+
+async def take_attempts(db: AsyncSession, attempts: list[tuple[Limit, str]], detail: str) -> None:
+    """순서대로 세고, 하나라도 넘으면 429. 넘은 뒤의 항목은 세지 않는다."""
+    for limit, value in attempts:
+        wait = await take_attempt(db, limit, value)
+        if wait:
+            raise HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(wait)})
+
+
+async def reserve_pin_attempt(db: AsyncSession, request: Request, nickname: str) -> None:
+    """PIN 확인 전에 호출."""
+    await take_attempts(
+        db,
+        [(PIN_BY_IP, client_ip(request)), (PIN_BY_NICKNAME, nickname)],
+        "PIN 입력 시도가 너무 많습니다. 잠시 후 다시 시도해주세요",
+    )
+
+
+async def accept_pin_attempt(db: AsyncSession, request: Request, nickname: str) -> None:
+    """PIN이 맞았을 때 호출."""
+    await clear_attempts(db, PIN_BY_NICKNAME, nickname)
+    await refund_attempt(db, PIN_BY_IP, client_ip(request))
+
+
+def _admin_limits(request: Request, username: str) -> list[tuple[Limit, str]]:
+    address = client_ip(request)
+    return [(ADMIN_BY_IP, address), (ADMIN_BY_IP_AND_NAME, f"{address} {username}"), (ADMIN_BY_NAME, username)]
+
+
+async def reserve_admin_attempt(db: AsyncSession, request: Request, username: str) -> None:
+    """관리자 비밀번호 확인 전에 호출."""
+    await take_attempts(db, _admin_limits(request, username), "too_many_attempts")
+
+
+async def accept_admin_attempt(db: AsyncSession, request: Request, username: str) -> None:
+    """관리자 로그인에 성공했을 때 호출."""
+    by_address, by_address_and_name, by_name = _admin_limits(request, username)
+    await clear_attempts(db, *by_address_and_name)
+    await clear_attempts(db, *by_name)
+    await refund_attempt(db, *by_address)

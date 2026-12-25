@@ -28,7 +28,8 @@
 name: AUTO UPDATE PROJECT CHANGELOG
 
 on:
-  pull_request_target:
+  # 릴리스 PR은 같은 저장소의 main에서 올라오므로 pull_request로도 같은 토큰과 시크릿을 쓴다
+  pull_request:
     types: [opened]
     branches: ["deploy"]
 
@@ -40,6 +41,8 @@ jobs:
   # Job 1: CodeRabbit Summary 감지 및 파싱
   detect-and-parse:
     name: CodeRabbit Summary 감지 및 파싱
+    # 포크 PR은 브랜치 이름을 마음대로 정할 수 있어 저장소까지 확인한다
+    if: github.event.pull_request.head.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
       summary_found: ${{ steps.detect_summary.outputs.summary_found }}
@@ -207,12 +210,13 @@ jobs:
 
           echo "🔍 커밋 분석으로 릴리스 노트 생성 중..."
 
-          # deploy 브랜치 대비 커밋 목록 수집 ([skip ci] 제외)
+          # deploy 브랜치 대비 커밋 목록 수집 ([skip ci]와 봇의 버전 커밋 제외)
+          BOT_COMMITS="\[skip ci\]|버전 정보 관리: chore: 버전|README 버전 정보 업데이트|workflow util module version sync"
           git fetch origin deploy 2>/dev/null || true
-          COMMITS=$(git log origin/deploy..HEAD --pretty=format:"%s" 2>/dev/null | grep -v "\[skip ci\]" | head -60)
+          COMMITS=$(git log origin/deploy..HEAD --pretty=format:"%s" 2>/dev/null | grep -vE "$BOT_COMMITS" | head -60)
 
           if [ -z "$COMMITS" ]; then
-            COMMITS=$(git log --pretty=format:"%s" -30 | grep -v "\[skip ci\]")
+            COMMITS=$(git log --pretty=format:"%s" -30 | grep -vE "$BOT_COMMITS")
           fi
 
           COMMIT_COUNT=$(echo "$COMMITS" | wc -l | tr -d ' ')

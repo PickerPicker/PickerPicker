@@ -11,8 +11,10 @@ from src.models.admin import Admin
 from src.models.admin_session import AdminSession
 from src.models.word_stats import WordStats
 from src.models.session_word_result import SessionWordResult
+from src.models.auth_attempt import AuthAttempt
 
 __all__ = [
     "Player", "GameSession", "PlayerStatsDaily", "PlayerSession", "HallOfFame",
     "Word", "Admin", "AdminSession", "WordStats", "SessionWordResult",
+    "AuthAttempt",
 ]

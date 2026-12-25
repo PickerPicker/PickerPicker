@@ -49,10 +49,10 @@ jobs:
 
       # 3. 환경변수 파일 생성
       - name: 환경변수 파일 생성 (${{ env.ENV_FILE_NAME }})
+        env:
+          ENV_CONTENT: ${{ secrets.ENV_FILE || secrets.ENV }}
         run: |
-          cat << 'EOF' > ./${{ env.ENV_FILE_NAME }}
-          ${{ secrets.ENV_FILE || secrets.ENV }}
-          EOF
+          printf '%s\n' "$ENV_CONTENT" > ./${{ env.ENV_FILE_NAME }}
           echo "✅ ${{ env.ENV_FILE_NAME }} 파일 생성 완료"
 
       # 4. npm 의존성 캐싱
@@ -206,9 +206,11 @@ jobs:
             # ============================================================
             echo "🚀 새로운 컨테이너 $CONTAINER_NAME 실행 중..."
 
+            # 재시작 정책 unless-stopped: 비정상 종료·NAS 재부팅 시 자동 복구 (#171)
             echo $PW | sudo -S docker run -d \
               -p ${PORT}:80 \
               --name $CONTAINER_NAME \
+              --restart unless-stopped \
               -e TZ=Asia/Seoul \
               -v /etc/localtime:/etc/localtime:ro \
               ${{ secrets.DOCKERHUB_USERNAME }}/${PROJECT_NAME}-${{ env.DOCKER_IMAGE_PREFIX }}:${BRANCH}
