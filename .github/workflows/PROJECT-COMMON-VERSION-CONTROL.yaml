@@ -202,7 +202,7 @@ jobs:
             # The commit message uses the version.yml language (#787). Without the catalog, the old Korean text.
             COMMIT_TITLE=$(python3 .github/scripts/i18n/messages.py get release.commit.version_control --var repo="$REPO_NAME" --var version="$NEW_VERSION" 2>/dev/null) \
               || COMMIT_TITLE="$REPO_NAME 버전 정보 관리: chore: 버전 $NEW_VERSION"
-            COMMIT_MSG="$COMMIT_TITLE"
+            COMMIT_MSG="$COMMIT_TITLE [skip ci]"
 
             if git commit -m "$COMMIT_MSG"; then
               # Prevent race conditions: pull-rebase, then push (up to 3 retries)
@@ -326,6 +326,8 @@ jobs:
           git checkout -B version-flowback "origin/$REPO_DEFAULT"
           HEAD_REF="$RELEASE_BRANCH"
           if git cherry-pick -x "$BUMP_SHA"; then
+            # A release PR whose head says [skip ci] starts no workflow. This push uses GITHUB_TOKEN, so it needs no marker.
+            git commit --amend -q -m "$(git log -1 --format=%B | sed 's/\[skip ci\]/[flow-back]/')"
             if git push origin "HEAD:$REPO_DEFAULT"; then
               echo "✅ v$NEW_VERSION brought back to $REPO_DEFAULT"
               exit 0
