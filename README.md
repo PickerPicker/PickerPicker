@@ -122,4 +122,4 @@ main push
 ---
 
 <!-- AUTO-VERSION-SECTION: DO NOT EDIT MANUALLY -->
-## 최신 버전 : v0.0.148 (2026-12-25)
+## 최신 버전 : v0.0.151 (2026-12-25)
