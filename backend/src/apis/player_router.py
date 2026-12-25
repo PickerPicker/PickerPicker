@@ -6,9 +6,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.rate_limit import (
-    enforce_pin_rate_limit,
-    record_pin_failure,
-    reset_pin_attempts,
+    accept_pin_attempt,
+    reserve_pin_attempt,
 )
 from src.core.security import require_player, assert_self
 from src.services import player_service
@@ -123,12 +122,10 @@ async def verify_pin(
 
     로그인은 토큰까지 발급하는 `/auth/login`을 쓴다. 이 엔드포인트는 하위호환용이다.
     """
-    enforce_pin_rate_limit(request, body.nickname)
+    await reserve_pin_attempt(db, request, body.nickname)
     success = await player_service.verify_pin(db, body.nickname, body.pin)
     if success:
-        reset_pin_attempts(request, body.nickname)
-    else:
-        record_pin_failure(request, body.nickname)
+        await accept_pin_attempt(db, request, body.nickname)
     return VerifyPinResponse(success=success)
 
 

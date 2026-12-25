@@ -9,6 +9,7 @@ from sqlalchemy import delete
 from src.core.database import AsyncSessionLocal
 from src.models.game_session import GameSession
 from src.models.player_session import PlayerSession
+from src.models.auth_attempt import AuthAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ async def _run_once() -> None:
             res2 = await db.execute(
                 delete(PlayerSession).where(PlayerSession.expires_at < now)
             )
+            # 창(window)이 지난 시도 기록은 쓰이지 않는다
+            await db.execute(delete(AuthAttempt).where(AuthAttempt.window_start < now - timedelta(days=1)))
             await db.commit()
             logger.info(
                 f"클린업: game_sessions {res1.rowcount}개, player_sessions {res2.rowcount}개 삭제"
