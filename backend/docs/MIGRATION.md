@@ -50,3 +50,9 @@ docker exec pickerpicker-back uv run alembic downgrade -1
 ```bash
 docker exec -i pickerpicker-back python -m src.commands.set_admin_password <관리자 아이디>
 ```
+
+비밀번호가 화면과 셸 기록에 남지 않게 넣으려면:
+
+```bash
+read -rs PW; printf '%s\n' "$PW" | docker exec -i pickerpicker-back python -m src.commands.set_admin_password <관리자 아이디>; unset PW
+```
