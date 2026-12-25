@@ -35,11 +35,9 @@
 # SSH_CONNECTION_TIMEOUT: SSH 연결 타임아웃 (기본: 60s)
 #
 # ⏱️ 헬스체크:
-# HEALTHCHECK_WAIT_SECONDS: 초기화 대기 시간 (기본: 10초)
-# HEALTHCHECK_PATH: HTTP 엔드포인트 경로 (비어있으면 로그만 사용)
-# HEALTHCHECK_MAX_RETRIES: HTTP 재시도 횟수 (기본: 5회)
+# HEALTHCHECK_PATH: 200이 와야 하는 HTTP 엔드포인트 경로
+# HEALTHCHECK_TIMEOUT_SECONDS: 200을 기다리는 상한 (초)
 # HEALTHCHECK_RETRY_INTERVAL: 재시도 간격 (기본: 3초)
-# HEALTHCHECK_LOG_PATTERN: Fallback 로그 검색 패턴
 #
 # 💡 HEALTHCHECK_PATH 예시:
 #   FastAPI: "/docs"
@@ -92,11 +90,9 @@ env:
   TRUSTED_PROXIES: "127.0.0.1,172.17.0.1"
 
   # ⏱️ 헬스체크 설정
-  HEALTHCHECK_WAIT_SECONDS: "10"  # 컨테이너 초기화 대기 시간 (초)
-  HEALTHCHECK_PATH: "/docs"  # HTTP 엔드포인트 경로 (비어있으면 로그 패턴만 사용)
-  HEALTHCHECK_MAX_RETRIES: "5"  # HTTP 재시도 횟수
+  HEALTHCHECK_PATH: "/docs"  # 200이 와야 배포 성공
+  HEALTHCHECK_TIMEOUT_SECONDS: "120"  # 기다리는 상한(초). 가장 느리게 잰 기동 73초에 여유를 둠
   HEALTHCHECK_RETRY_INTERVAL: "3"  # 재시도 간격 (초)
-  HEALTHCHECK_LOG_PATTERN: "Uvicorn running on"  # Fallback 로그 검색 패턴
 
 jobs:
   # ===================================================================
@@ -300,70 +296,39 @@ jobs:
             # ============================================================
             # 컨테이너 헬스체크
             # ============================================================
-            echo "⏳ 컨테이너 초기화 대기 중... (${{ env.HEALTHCHECK_WAIT_SECONDS }}초)"
-            sleep ${{ env.HEALTHCHECK_WAIT_SECONDS }}
+            echo "🌐 HTTP 헬스체크 시작: http://localhost:${PORT}${{ env.HEALTHCHECK_PATH }} (상한 ${{ env.HEALTHCHECK_TIMEOUT_SECONDS }}초)"
 
-            # 1단계: 컨테이너 프로세스 확인
-            echo "🏥 컨테이너 헬스체크 중..."
-            if ! echo $PW | sudo -S docker ps --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
-              echo "❌ 컨테이너 $CONTAINER_NAME 프로세스가 실행되지 않았습니다"
+            HEALTHCHECK_SUCCESS=false
+            FAIL_REASON=""
+            STARTED_AT=$(date +%s)
+            while true; do
+              # 멈췄거나 재시작 중인 컨테이너는 기다리지 않고 바로 실패
+              STATE=$(echo $PW | sudo -S docker inspect -f '{{.State.Status}}' $CONTAINER_NAME 2>/dev/null || true)
+              if [ "$STATE" != "running" ]; then
+                FAIL_REASON="컨테이너가 실행 중이 아닙니다 (상태: ${STATE:-없음})"
+                break
+              fi
+
+              HTTP_CODE=$(curl -s --max-time 5 -o /dev/null -w "%{http_code}" http://localhost:${PORT}${{ env.HEALTHCHECK_PATH }} || true)
+              ELAPSED=$(( $(date +%s) - STARTED_AT ))
+              if [ "$HTTP_CODE" = "200" ]; then
+                echo "✅ HTTP 헬스체크 성공: ${ELAPSED}초 걸림"
+                HEALTHCHECK_SUCCESS=true
+                break
+              fi
+
+              if [ "$ELAPSED" -ge ${{ env.HEALTHCHECK_TIMEOUT_SECONDS }} ]; then
+                FAIL_REASON="${ELAPSED}초 안에 200 응답이 없습니다 (마지막 응답 코드: ${HTTP_CODE:-000})"
+                break
+              fi
+              sleep ${{ env.HEALTHCHECK_RETRY_INTERVAL }}
+            done
+
+            if [ "$HEALTHCHECK_SUCCESS" != "true" ]; then
+              echo "❌ 헬스체크 실패: $FAIL_REASON"
+              echo "📋 컨테이너 로그 (최근 50줄):"
               echo $PW | sudo -S docker logs --tail 50 $CONTAINER_NAME || true
               exit 1
-            fi
-            echo "✅ 컨테이너 프로세스 실행 확인 완료"
-
-            # 2단계: HTTP 엔드포인트 체크 (설정된 경우)
-            HEALTHCHECK_SUCCESS=false
-            if [ -n "${{ env.HEALTHCHECK_PATH }}" ]; then
-              echo "🌐 HTTP 헬스체크 시작: http://localhost:${PORT}${{ env.HEALTHCHECK_PATH }}"
-
-              for i in $(seq 1 ${{ env.HEALTHCHECK_MAX_RETRIES }}); do
-                echo "  시도 $i/${{ env.HEALTHCHECK_MAX_RETRIES }}..."
-
-                HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:${PORT}${{ env.HEALTHCHECK_PATH }} || echo "000")
-
-                if [ "$HTTP_CODE" = "200" ]; then
-                  echo "✅ HTTP 헬스체크 성공 (응답 코드: $HTTP_CODE)"
-                  HEALTHCHECK_SUCCESS=true
-                  break
-                else
-                  echo "⚠️ HTTP 헬스체크 실패 (응답 코드: $HTTP_CODE)"
-                  if [ $i -lt ${{ env.HEALTHCHECK_MAX_RETRIES }} ]; then
-                    echo "  ${{ env.HEALTHCHECK_RETRY_INTERVAL }}초 후 재시도..."
-                    sleep ${{ env.HEALTHCHECK_RETRY_INTERVAL }}
-                  fi
-                fi
-              done
-
-              # HTTP 체크 실패 시 fallback으로 로그 패턴 매칭
-              if [ "$HEALTHCHECK_SUCCESS" = "false" ]; then
-                echo "⚠️ HTTP 헬스체크 최종 실패, 로그 패턴 매칭으로 fallback..."
-              fi
-            else
-              echo "ℹ️ HEALTHCHECK_PATH가 설정되지 않아 로그 패턴 매칭만 사용합니다"
-            fi
-
-            # 3단계: 로그 패턴 매칭 (HTTP 실패 시 또는 HTTP 체크 비활성화 시)
-            if [ "$HEALTHCHECK_SUCCESS" = "false" ]; then
-              echo "📋 로그 패턴 매칭 시작: '${{ env.HEALTHCHECK_LOG_PATTERN }}'"
-
-              if echo $PW | sudo -S docker logs $CONTAINER_NAME 2>&1 | grep -q "${{ env.HEALTHCHECK_LOG_PATTERN }}"; then
-                echo "✅ 로그 패턴 매칭 성공: 애플리케이션이 정상적으로 시작되었습니다"
-                HEALTHCHECK_SUCCESS=true
-              else
-                echo "❌ 로그 패턴 매칭 실패: 애플리케이션 시작 로그를 찾을 수 없습니다"
-                echo ""
-                echo "📋 디버깅 정보:"
-                echo "  - 검색 패턴: ${{ env.HEALTHCHECK_LOG_PATTERN }}"
-                echo "  - 컨테이너: $CONTAINER_NAME"
-                echo "  - 이미지: ${{ secrets.DOCKERHUB_USERNAME }}/${PROJECT_NAME}:${BRANCH}"
-                echo "  - 포트: ${PORT}:${{ env.CONTAINER_INTERNAL_PORT }}"
-                echo "  - 볼륨: $VOLUME_OPTS"
-                echo ""
-                echo "📋 컨테이너 로그 (최근 50줄):"
-                echo $PW | sudo -S docker logs --tail 50 $CONTAINER_NAME || true
-                exit 1
-              fi
             fi
 
             # 최종 성공 메시지
