@@ -42,3 +42,11 @@ docker exec pickerpicker-back uv run alembic downgrade -1
 `backend/scripts/run_migrations.sh`가 Docker entrypoint에서 자동 실행됨. 컨테이너 시작 시:
 1. `alembic upgrade head` (멱등)
 2. uvicorn 기동
+
+## 관리자 비밀번호 바꾸기
+
+새 비밀번호는 인자가 아니라 표준 입력으로 넣는다 (12자 이상). 그 계정으로 로그인한 화면은 모두 로그아웃된다.
+
+```bash
+docker exec -i pickerpicker-back python -m src.commands.set_admin_password <관리자 아이디>
+```
