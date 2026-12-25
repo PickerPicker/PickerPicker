@@ -1,11 +1,40 @@
 {
   "metadata": {
-    "lastUpdated": "2026-08-14T00:29:44Z",
-    "currentVersion": "0.0.141",
+    "lastUpdated": "2026-12-25T08:10:18Z",
+    "currentVersion": "0.0.148",
     "projectType": "react",
-    "totalReleases": 94
+    "totalReleases": 95
   },
   "releases": [
+    {
+      "version": "0.0.148",
+      "project_type": "react",
+      "date": "2026-12-25",
+      "pr_number": 182,
+      "raw_summary": "## Summary by CodeRabbit\n\n## 릴리스 노트\n\n* **개선**\n  * PIN을 5분 안에 여러 번 틀리면 잠시 로그인을 막고, 5분이 지나면 자동으로 풀립니다\n  * 관리자 로그인에도 같은 제한을 적용하고, 막혔을 때 \"잠시 후 다시 시도\" 안내를 보여 줍니다\n\n* **버그 수정**\n  * 서버가 다시 켜지거나 비정상 종료됐을 때 서비스가 자동으로 다시 시작됩니다\n\n* **기타**\n  * 배포 설정과 문서를 정리했습니다",
+      "parsed_changes": {
+        "개선": {
+          "title": "개선",
+          "items": [
+            "PIN을 5분 안에 여러 번 틀리면 잠시 로그인을 막고, 5분이 지나면 자동으로 풀립니다",
+            "관리자 로그인에도 같은 제한을 적용하고, 막혔을 때 \"잠시 후 다시 시도\" 안내를 보여 줍니다"
+          ]
+        },
+        "버그_수정": {
+          "title": "버그 수정",
+          "items": [
+            "서버가 다시 켜지거나 비정상 종료됐을 때 서비스가 자동으로 다시 시작됩니다"
+          ]
+        },
+        "기타": {
+          "title": "기타",
+          "items": [
+            "배포 설정과 문서를 정리했습니다"
+          ]
+        }
+      },
+      "parse_method": "markdown"
+    },
     {
       "version": "0.0.141",
       "project_type": "react",
