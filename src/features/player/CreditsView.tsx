@@ -19,7 +19,7 @@ export function CreditsView({ onBack }: { onBack: () => void }) {
           ─ CREDITS ─
         </h2>
         <p className="text-xs tracking-widest" style={{ color: 'rgba(255,255,255,0.45)' }}>
-          2026 INTERCON
+          2026 InCerthon
         </p>
       </div>
 
