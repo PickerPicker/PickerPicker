@@ -48,9 +48,10 @@ metadata:
   integration_date: "2026-05-15"
   template:
     source: "SUH-DEVOPS-TEMPLATE"
-    version: "4.208.8"
+    version: "4.211.0"
+    full_version: "4.208.8"
     integrated_date: "2026-05-15"
-    last_update_date: "2026-05-15"
+    last_update_date: "2026-12-26"
     options:
       deploy_trigger_branch: "deploy"   # branch whose push runs the deploy workflows (missing = the default branch)
       synology: false
