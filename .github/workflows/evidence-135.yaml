@@ -58,7 +58,7 @@ jobs:
           npm init -y >/dev/null && npm i -s playwright && npx playwright install --with-deps chromium >/dev/null
           sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-color-emoji >/dev/null
           echo "== 서버 대기"; for i in $(seq 60); do curl -sf localhost:8000/health && curl -sf -o /dev/null localhost:4173 && break; sleep 2; done
-          tail -5 ../backend.log ../front.log; timeout 180 node capture.mjs
+          tail -n 5 ../backend.log; tail -n 5 ../front.log; timeout 180 node capture.mjs
       - name: 서버 로그
         if: always()
         run: grep -E "admin:|ERROR|Traceback" backend.log || true
