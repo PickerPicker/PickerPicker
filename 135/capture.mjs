@@ -23,7 +23,7 @@ const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1200, height: 760 } })
 page.setDefaultTimeout(15000)
 page.on('dialog', (d) => { console.log('확인창:', d.message()); d.accept() })
-const shot = (n) => page.screenshot({ path: `${n}.png`, fullPage: true })
+const shot = (n) => page.waitForTimeout(400).then(() => page.screenshot({ path: `${n}.png`, fullPage: true }))
 const open = (name) => page.getByRole('row', { name }).getByRole('button', { name: '관리' }).click()
 
 try {
