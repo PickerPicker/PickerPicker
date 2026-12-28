@@ -22,9 +22,9 @@ export function AdminDashboard({ onLogout }: Props) {
 
   return (
     <div className="min-h-screen bg-base-200">
-      <nav className="navbar bg-base-100 shadow">
-        <div className="flex-1 px-4 font-bold text-lg">PickerPicker Admin</div>
-        <div className="flex-none gap-2 px-4">
+      <nav className="navbar flex-wrap bg-base-100 shadow">
+        <div className="flex-1 px-4 font-bold text-lg whitespace-nowrap">PickerPicker Admin</div>
+        <div className="flex flex-wrap items-center gap-2 px-4">
           <button
             className={`btn btn-sm ${page === 'words' ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => setPage('words')}
