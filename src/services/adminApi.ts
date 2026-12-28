@@ -1,4 +1,12 @@
-import type { Word, AdminUser, WordGlobalStat, AdminOverview } from '../types/admin'
+import type {
+  Word,
+  AdminUser,
+  WordGlobalStat,
+  AdminOverview,
+  AdminPlayer,
+  AdminPlayerPage,
+  AdminPlayerRecord,
+} from '../types/admin'
 import { signatureHeaders } from './authService'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
@@ -157,4 +165,67 @@ export async function adminOverview(): Promise<AdminOverview> {
   const r = await adminFetch(`${BASE_URL}/admin/stats/overview`)
   if (!r.ok) throw new Error(`stats_overview_failed: ${r.status}`)
   return r.json()
+}
+
+export async function listPlayers(params: {
+  search: string
+  active?: boolean
+  sort: string
+  page: number
+  size: number
+}): Promise<AdminPlayerPage> {
+  const q = new URLSearchParams({
+    sort: params.sort,
+    page: String(params.page),
+    size: String(params.size),
+  })
+  if (params.search) q.set('search', params.search)
+  if (params.active !== undefined) q.set('active', String(params.active))
+  const r = await adminFetch(`${BASE_URL}/admin/players?${q}`)
+  if (!r.ok) throw new Error(`플레이어 목록을 불러오지 못했습니다 (${r.status})`)
+  return r.json()
+}
+
+export async function getPlayer(id: number): Promise<AdminPlayer> {
+  const r = await adminFetch(`${BASE_URL}/admin/players/${id}`)
+  if (!r.ok) throw new Error(`플레이어를 불러오지 못했습니다 (${r.status})`)
+  return r.json()
+}
+
+export async function updatePlayerRecord(
+  id: number,
+  record: AdminPlayerRecord,
+): Promise<AdminPlayer> {
+  const r = await adminFetch(`${BASE_URL}/admin/players/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(record),
+  })
+  if (r.status === 422) throw new Error('게임에서 나올 수 없는 값이 있습니다. 숫자를 확인해주세요.')
+  if (!r.ok) throw new Error(`기록을 저장하지 못했습니다 (${r.status})`)
+  return r.json()
+}
+
+export async function setPlayerActive(id: number, active: boolean): Promise<AdminPlayer> {
+  const action = active ? 'reactivate' : 'deactivate'
+  const r = await adminFetch(`${BASE_URL}/admin/players/${id}/${action}`, { method: 'POST' })
+  if (!r.ok) throw new Error(`상태를 바꾸지 못했습니다 (${r.status})`)
+  return r.json()
+}
+
+/** 임시 PIN을 발급한다. 서버는 원문을 저장하지 않으므로 이 응답에서만 볼 수 있다. */
+export async function resetPlayerPin(id: number): Promise<string> {
+  const r = await adminFetch(`${BASE_URL}/admin/players/${id}/reset-pin`, { method: 'POST' })
+  if (!r.ok) throw new Error(`PIN을 초기화하지 못했습니다 (${r.status})`)
+  const data: { temporary_pin: string } = await r.json()
+  return data.temporary_pin
+}
+
+export async function deletePlayer(id: number, confirmNickname: string): Promise<void> {
+  const r = await adminFetch(`${BASE_URL}/admin/players/${id}`, {
+    method: 'DELETE',
+    // 헤더에는 한글을 그대로 넣을 수 없다
+    headers: { 'X-Confirm-Nickname': encodeURIComponent(confirmNickname) },
+  })
+  if (r.status === 400) throw new Error('닉네임이 일치하지 않습니다.')
+  if (!r.ok) throw new Error(`플레이어를 삭제하지 못했습니다 (${r.status})`)
 }

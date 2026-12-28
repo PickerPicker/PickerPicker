@@ -37,7 +37,10 @@ class SaveResultOutcome:
 
 
 async def check_nickname(db: AsyncSession, nickname: str) -> bool:
-    """닉네임 존재 여부. True = 기존 플레이어"""
+    """닉네임 존재 여부. True = 기존 플레이어
+
+    비활성 닉네임도 True — 차단된 닉네임으로 다시 가입하지 못해야 한다.
+    """
     result = await db.execute(select(Player).where(Player.nickname == nickname))
     return result.scalar_one_or_none() is not None
 
@@ -79,8 +82,10 @@ async def verify_pin(db: AsyncSession, nickname: str, pin: str) -> bool:
 
 
 async def get_player(db: AsyncSession, nickname: str) -> Player:
-    """닉네임으로 플레이어 조회. 없으면 NotFoundError"""
-    result = await db.execute(select(Player).where(Player.nickname == nickname))
+    """닉네임으로 활성 플레이어 조회. 없거나 비활성이면 NotFoundError"""
+    result = await db.execute(
+        select(Player).where(Player.nickname == nickname, Player.is_active)
+    )
     player = result.scalar_one_or_none()
     if not player:
         raise NotFoundError(f"'{nickname}' 플레이어를 찾을 수 없습니다")
@@ -97,9 +102,9 @@ async def mark_tutorial_seen(db: AsyncSession, nickname: str) -> Player:
 
 
 async def get_ranking(db: AsyncSession, limit: int = 10, offset: int = 0) -> list[Player]:
-    """best_score 기준 상위 랭킹"""
+    """best_score 기준 상위 랭킹 (비활성 플레이어 제외)"""
     result = await db.execute(
-        select(Player).order_by(Player.best_score.desc()).limit(limit).offset(offset)
+        select(Player).where(Player.is_active).order_by(Player.best_score.desc()).limit(limit).offset(offset)
     )
     return list(result.scalars().all())
 
@@ -125,17 +130,14 @@ async def save_game_result(
     today: date = now.date()
     stage_scores = stage_scores or {}
 
-    # 전체 1위 점수 미리 조회 (챔피언 교체 판정용)
-    top_result = await db.execute(select(func.max(Player.best_score)))
+    # 전체 1위 점수 미리 조회 (챔피언 교체 판정용). 랭킹과 같은 기준으로 비활성은 뺀다.
+    top_result = await db.execute(select(func.max(Player.best_score)).where(Player.is_active))
     current_top_score: int = top_result.scalar() or 0
 
     # 1) Player — 등록된 플레이어만 저장 가능.
     # 과거에는 미등록 닉네임이면 여기서 계정을 새로 만들었는데, PIN 없는 유령 계정이
     # 양산되고 그 계정을 아무나 선점할 수 있어 제거했다.
-    result = await db.execute(select(Player).where(Player.nickname == nickname))
-    player = result.scalar_one_or_none()
-    if not player:
-        raise NotFoundError(f"'{nickname}' 플레이어를 찾을 수 없습니다")
+    player = await get_player(db, nickname)
 
     # 챔피언 교체 판정: 새 점수가 전체 최고점 초과 + 본인 기존 최고점 초과
     is_new_champion = score > current_top_score and score > player.best_score
@@ -218,9 +220,13 @@ async def save_game_result(
 
 
 async def get_hall_of_fame(db: AsyncSession) -> list[HallOfFame]:
-    """명예의 전당 목록. 현재 챔피언(ended_at IS NULL) 먼저, 이후 started_at 내림차순."""
+    """명예의 전당 목록. 현재 챔피언(ended_at IS NULL) 먼저, 이후 started_at 내림차순.
+
+    비활성 플레이어의 기록은 숨긴다. 다시 활성화하면 그대로 돌아온다.
+    """
+    inactive = select(Player.nickname).where(Player.is_active.is_(False))
     result = await db.execute(
-        select(HallOfFame).order_by(
+        select(HallOfFame).where(HallOfFame.nickname.not_in(inactive)).order_by(
             HallOfFame.ended_at.is_(None).desc(),
             HallOfFame.started_at.desc(),
         )
@@ -238,9 +244,9 @@ async def set_stats_visibility(db: AsyncSession, nickname: str, is_public: bool)
 
 
 async def is_stats_public(db: AsyncSession, nickname: str) -> bool | None:
-    """통계 공개 여부 조회. 플레이어 없으면 None."""
+    """통계 공개 여부 조회. 플레이어가 없거나 비활성이면 None."""
     result = await db.execute(
-        select(Player.is_stats_public).where(Player.nickname == nickname)
+        select(Player.is_stats_public).where(Player.nickname == nickname, Player.is_active)
     )
     return result.scalar_one_or_none()
 

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { adminLogout, getAdminUsername } from '../../services/adminApi'
 import { WordListPage } from './WordListPage'
+import { PlayerListPage } from './PlayerListPage'
 import { WordStatsPage } from './WordStatsPage'
 import { AdminListPage } from './AdminListPage'
 
-type Page = 'words' | 'stats' | 'admins'
+type Page = 'words' | 'players' | 'stats' | 'admins'
 
 interface Props {
   onLogout: () => void
@@ -31,6 +32,12 @@ export function AdminDashboard({ onLogout }: Props) {
             단어 관리
           </button>
           <button
+            className={`btn btn-sm ${page === 'players' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setPage('players')}
+          >
+            플레이어 관리
+          </button>
+          <button
             className={`btn btn-sm ${page === 'stats' ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => setPage('stats')}
           >
@@ -50,6 +57,7 @@ export function AdminDashboard({ onLogout }: Props) {
       </nav>
       <main className="container mx-auto p-4">
         {page === 'words' && <WordListPage />}
+        {page === 'players' && <PlayerListPage />}
         {page === 'stats' && <WordStatsPage />}
         {page === 'admins' && <AdminListPage />}
       </main>

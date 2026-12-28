@@ -65,7 +65,7 @@ API_KEY=
 | POST | `/games/start` | HMAC | 본게임 단어 15개 추첨 |
 | POST | `/practice/start` | HMAC | 연습모드 단어 3개 추첨 |
 | GET | `/stats/global` | HMAC | 전체 통계 (5분 캐시) |
-| POST | `/admin/login` 외 `/admin/*` | Admin | 어드민 콘솔 (단어 CRUD·통계) |
+| POST | `/admin/login` 외 `/admin/*` | Admin | 어드민 콘솔 (단어 CRUD·플레이어 관리·통계) |
 | GET | `/health` | 없음 | 헬스체크 |
 | GET | `/docs` | 없음 | Swagger UI |
 
