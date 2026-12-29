@@ -29,6 +29,14 @@ class Player(Base):
     # 통계 공개 여부 — 랭킹에서 다른 사람이 내 요약 통계를 볼 수 있는지. 기본 공개.
     is_stats_public: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # 관리자 비활성화(소프트 삭제). 비활성 플레이어는 로그인과 공개 API에서 제외된다.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    deactivated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()

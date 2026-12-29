@@ -40,3 +40,29 @@ export interface AdminOverview {
   active_word_count: number
   avg_score: number
 }
+
+export interface AdminPlayer {
+  id: number
+  nickname: string
+  best_score: number
+  best_stage: number
+  best_combo: number
+  play_count: number
+  has_pin: boolean
+  is_active: boolean
+  deactivated_at: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface AdminPlayerPage {
+  total: number
+  page: number
+  size: number
+  items: AdminPlayer[]
+}
+
+export type AdminPlayerRecord = Pick<
+  AdminPlayer,
+  'best_score' | 'best_stage' | 'best_combo' | 'play_count'
+>

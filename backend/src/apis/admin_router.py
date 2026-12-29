@@ -1,6 +1,10 @@
 """src.apis.admin_router — admin 전용 API."""
+import logging
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Header, Request
+from typing import Literal
+from urllib.parse import unquote
+
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
@@ -15,11 +19,18 @@ from src.models.player import Player
 from src.models.game_session import GameSession
 from src.models.word import Word
 from src.models.word_stats import WordStats
-from src.services import admin_auth_service, word_service
+from src.schemas.admin_player import (
+    AdminPlayerPage,
+    AdminPlayerResponse,
+    PlayerRecordUpdateRequest,
+    ResetPinResponse,
+)
+from src.services import admin_auth_service, admin_player_service, word_service
 from src.services.word_service import WordAlreadyExists, FixedStageTaken
 from src.schemas.word import WordCreateRequest, WordUpdateRequest, WordResponse
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+logger = logging.getLogger(__name__)
 
 
 # ===== auth =====
@@ -158,6 +169,105 @@ async def delete_word_endpoint(
     ok = await word_service.soft_delete_word(db, word_id)
     if not ok:
         raise HTTPException(404, "word_not_found")
+
+
+# ===== players =====
+PlayerSort = Literal[
+    "nickname", "-nickname",
+    "best_score", "-best_score",
+    "best_stage", "-best_stage",
+    "best_combo", "-best_combo",
+    "play_count", "-play_count",
+    "created_at", "-created_at",
+]
+
+
+@router.get("/players", response_model=AdminPlayerPage)
+async def list_players_endpoint(
+    search: str | None = Query(default=None, max_length=50),
+    active: bool | None = None,
+    sort: PlayerSort = "-best_score",
+    page: int = Query(default=1, ge=1, le=1_000_000),
+    size: int = Query(default=50, ge=1, le=200),
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """플레이어 목록. active를 빼면 비활성까지 모두 나온다."""
+    players, total = await admin_player_service.list_players(db, search, active, sort, page, size)
+    return AdminPlayerPage(
+        total=total, page=page, size=size, items=[AdminPlayerResponse.of(p) for p in players]
+    )
+
+
+@router.get("/players/{player_id}", response_model=AdminPlayerResponse)
+async def get_player_endpoint(
+    player_id: int,
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return AdminPlayerResponse.of(await admin_player_service.get_player(db, player_id))
+
+
+@router.put("/players/{player_id}", response_model=AdminPlayerResponse)
+async def update_player_endpoint(
+    player_id: int,
+    body: PlayerRecordUpdateRequest,
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """기록 수정 (score / stage / combo / play_count)"""
+    player = await admin_player_service.update_record(db, player_id, **body.model_dump())
+    logger.info(f"[admin:{current.username}] 플레이어 기록 수정: id={player_id} {body.model_dump()}")
+    return AdminPlayerResponse.of(player)
+
+
+@router.post("/players/{player_id}/deactivate", response_model=AdminPlayerResponse)
+async def deactivate_player_endpoint(
+    player_id: int,
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    player = await admin_player_service.deactivate(db, player_id)
+    logger.info(f"[admin:{current.username}] 플레이어 비활성화: id={player_id}")
+    return AdminPlayerResponse.of(player)
+
+
+@router.post("/players/{player_id}/reactivate", response_model=AdminPlayerResponse)
+async def reactivate_player_endpoint(
+    player_id: int,
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    player = await admin_player_service.reactivate(db, player_id)
+    logger.info(f"[admin:{current.username}] 플레이어 활성화: id={player_id}")
+    return AdminPlayerResponse.of(player)
+
+
+@router.post("/players/{player_id}/reset-pin", response_model=ResetPinResponse)
+async def reset_player_pin_endpoint(
+    player_id: int,
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """임시 PIN 발급. 원문은 이 응답에서만 볼 수 있다."""
+    pin = await admin_player_service.reset_pin(db, player_id)
+    logger.info(f"[admin:{current.username}] 플레이어 PIN 초기화: id={player_id}")
+    return ResetPinResponse(temporary_pin=pin)
+
+
+@router.delete("/players/{player_id}", status_code=204)
+async def delete_player_endpoint(
+    player_id: int,
+    x_confirm_nickname: str = Header(default=""),
+    current: Admin = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """영구 삭제. X-Confirm-Nickname 헤더에 닉네임(URL 인코딩)을 그대로 보내야 한다."""
+    player = await admin_player_service.get_player(db, player_id)
+    if unquote(x_confirm_nickname) != player.nickname:
+        raise HTTPException(400, "confirm_nickname_mismatch")
+    await admin_player_service.hard_delete(db, player)
+    logger.warning(f"[admin:{current.username}] 플레이어 영구 삭제: id={player_id}")
 
 
 # ===== stats =====
