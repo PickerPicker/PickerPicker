@@ -108,6 +108,7 @@ async def _percentile(db: AsyncSession, best_score: int) -> dict:
               COUNT(*) FILTER (WHERE best_score < :my) AS below,
               COUNT(*)                                 AS total
             FROM players
+            WHERE is_active
         """),
         {"my": best_score},
     )
@@ -288,13 +289,13 @@ async def get_player_stats(db: AsyncSession, nickname: str) -> dict:
 
 
 async def get_public_stats(db: AsyncSession, nickname: str) -> dict | None:
-    """랭킹에서 다른 사람이 보는 공개 통계. 플레이어가 없으면 None.
+    """랭킹에서 다른 사람이 보는 공개 통계. 플레이어가 없거나 비활성이면 None.
 
     민감 항목(habit, words.hardest)은 **계산 자체를 하지 않는다.**
     과거에는 전체 통계를 계산한 뒤 버려서, 트래픽이 가장 많은 랭킹 화면이
     가장 비싼 쿼리를 유발했다.
     """
-    player = await db.scalar(select(Player).where(Player.nickname == nickname))
+    player = await db.scalar(select(Player).where(Player.nickname == nickname, Player.is_active))
     if not player:
         return None
 
@@ -311,7 +312,9 @@ async def get_global_stats(db: AsyncSession) -> dict:
     if cached and (now_ts - cached[0]) < GLOBAL_TTL_SEC:
         return cached[1]
 
-    total_players_res = await db.execute(select(func.count()).select_from(Player))
+    total_players_res = await db.execute(
+        select(func.count()).select_from(Player).where(Player.is_active)
+    )
     total_players = total_players_res.scalar() or 0
 
     sess_agg_res = await db.execute(
